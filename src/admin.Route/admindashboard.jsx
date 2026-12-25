@@ -21,6 +21,8 @@ const AdminDashboard = () => {
       return;
     }
 
+    let active = true;
+
     const fetchStats = async () => {
       try {
         const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}/api/analytics`, {
@@ -31,7 +33,7 @@ const AdminDashboard = () => {
 
         const data = await res.json();
 
-        if (res.ok) {
+        if (res.ok && active) {
           setStats({
             totalUsers: data.totalUsers || 0,
             totalOrders: data.totalOrders || 0,
@@ -40,13 +42,24 @@ const AdminDashboard = () => {
           });
         }
       } catch (err) {
-        console.error(err);
+        if (active) console.error("Fetch admin stats error:", err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     fetchStats();
+
+    // Keep dashboard totals current while it remains open.
+    const refreshInterval = window.setInterval(fetchStats, 30000);
+    const refreshOnFocus = () => fetchStats();
+    window.addEventListener("focus", refreshOnFocus);
+
+    return () => {
+      active = false;
+      window.clearInterval(refreshInterval);
+      window.removeEventListener("focus", refreshOnFocus);
+    };
   }, [user, navigate]);
 
   const StatCard = ({ title, value }) => (
@@ -87,7 +100,7 @@ const AdminDashboard = () => {
         <StatCard title="Total Products" value={stats.totalProducts} />
         <StatCard
           title="Total Revenue"
-          value={`₹${(stats.totalRevenue || 0).toFixed(2)}`}
+          value={new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(stats.totalRevenue || 0)}
         />
       </div>
 
