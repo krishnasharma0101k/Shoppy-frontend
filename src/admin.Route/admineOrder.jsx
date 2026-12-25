@@ -5,11 +5,14 @@ const AdminOrders = () => {
   const { user } = useContext(AuthContext);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updatingOrderId, setUpdatingOrderId] = useState(null);
 
   // ================= FETCH ORDERS =================
   useEffect(() => {
     const fetchOrders = async () => {
       try {
+        setError("");
         const res = await fetch( `${process.env.REACT_APP_BACKEND_URL}/api/orders`, {
           headers: {
             Authorization: `Bearer ${user?.token}`,
@@ -17,21 +20,31 @@ const AdminOrders = () => {
         });
 
         const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.message || "Could not load orders.");
+        }
 
         setOrders(Array.isArray(data) ? data : []);
       } catch (err) {
         console.error("Fetch orders error:", err);
-        setOrders([]);
+        setError(err.message || "Could not load orders.");
       } finally {
         setLoading(false);
       }
     };
 
-    if (user?.token) fetchOrders();
+    if (user?.token) {
+      fetchOrders();
+    } else {
+      setError("Sign in as an admin to view orders.");
+      setLoading(false);
+    }
   }, [user]);
 
   // ================= UPDATE STATUS =================
   const updateStatus = async (id, status) => {
+    setUpdatingOrderId(id);
+    setError("");
     try {
       const res = await fetch( `${process.env.REACT_APP_BACKEND_URL}/api/orders/${id}/status`, {
         method: "PUT",
@@ -42,15 +55,19 @@ const AdminOrders = () => {
         body: JSON.stringify({ status }),
       });
 
-      if (res.ok) {
-        setOrders((prev) =>
-          prev.map((o) =>
-            o._id === id ? { ...o, status } : o
-          )
-        );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Could not update order status.");
       }
+
+      setOrders((prev) => prev.map((order) =>
+        order._id === id ? { ...order, status: data.order?.status || status } : order
+      ));
     } catch (err) {
       console.error("Update status error:", err);
+      setError(err.message || "Could not update order status.");
+    } finally {
+      setUpdatingOrderId(null);
     }
   };
 
@@ -79,11 +96,17 @@ const AdminOrders = () => {
       {/* TABLE */}
       <div className="glass" style={{ padding: "18px" }}>
 
-        {orders.length === 0 ? (
+        {error && (
+          <p role="alert" style={{ color: "#fca5a5", margin: "0 0 14px" }}>
+            {error}
+          </p>
+        )}
+
+        {orders.length === 0 && !error ? (
           <div style={{ textAlign: "center", padding: "40px", color: "rgba(255,255,255,0.5)" }}>
             📦 No orders found
           </div>
-        ) : (
+        ) : orders.length > 0 ? (
           <div style={{ overflowX: "auto" }}>
             <table className="admin-table">
 
@@ -146,6 +169,7 @@ const AdminOrders = () => {
                         value={order.status}
                         onChange={(e) => updateStatus(order._id, e.target.value)}
                         className={`status-select status-${order.status?.toLowerCase()}`}
+                        disabled={updatingOrderId === order._id}
                       >
                         <option value="pending">Pending</option>
                         <option value="shipped">Shipped</option>
@@ -159,7 +183,7 @@ const AdminOrders = () => {
 
             </table>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );
